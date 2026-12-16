@@ -1,0 +1,115 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build core (Debian Bookworm ARM64)
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:bookworm-slim \
+            sh -c "apt-get update && apt-get install -y --no-install-recommends build-essential && make"
+          file shlauncher_libretro.so
+
+      - name: Package RePlayOS ZIP
+        run: |
+          mkdir -p dist/cores dist/roms/shlauncher
+          cp shlauncher_libretro.so dist/cores/
+          cp shlauncher_libretro.cfg dist/cores/
+          cp examples/moonlight-qt.sh dist/roms/shlauncher/Moonlight.sh
+          chmod +x dist/roms/shlauncher/Moonlight.sh
+
+          cat <<'EOF' > dist/README.txt
+          SH Launcher (Libretro Core for RePlayOS)
+          ========================================
+
+          Package structure:
+            cores/
+              shlauncher_libretro.so
+              shlauncher_libretro.cfg
+            roms/
+              shlauncher/
+                Moonlight.sh
+
+          Where to copy each folder on RePlayOS (Raspberry Pi 5):
+
+          1. Core (/opt/replay/cores/ - Linux system partition):
+             The files inside `cores/` MUST be copied directly into
+             `/opt/replay/cores/` (no subdirectories), with the service stopped:
+
+               systemctl stop replay.service
+               cp cores/shlauncher_libretro.so cores/shlauncher_libretro.cfg /opt/replay/cores/
+               systemctl start replay.service
+
+             (Or via SSH/SCP from your computer:
+               scp cores/shlauncher_libretro.* root@replay.local:/opt/replay/cores/)
+
+          2. Scripts / ROMs (/media/sd/roms/shlauncher/ - SD card / storage):
+             Copy `roms/shlauncher/` to the storage root of your SD card
+             (`/media/sd/roms/shlauncher/` on the system, or `roms/shlauncher/` when
+             opening the SD card data partition).
+
+             If the `.sh` file loses executable permissions when copied to FAT32/exFAT,
+             the core still runs it automatically via `/bin/sh`.
+
+          --------------------------------------------------------------------------------
+
+          SH Launcher (Libretro Core para RePlayOS)
+          ==========================================
+
+          Estrutura deste pacote:
+            cores/
+              shlauncher_libretro.so
+              shlauncher_libretro.cfg
+            roms/
+              shlauncher/
+                Moonlight.sh
+
+          Onde copiar cada pasta no RePlayOS (Raspberry Pi 5):
+
+          1. Core (/opt/replay/cores/ - partição do sistema Linux):
+             Os arquivos dentro de `cores/` DEVEM ser copiados diretamente para
+             `/opt/replay/cores/` (sem subpastas), com o serviço parado:
+
+               systemctl stop replay.service
+               cp cores/shlauncher_libretro.so cores/shlauncher_libretro.cfg /opt/replay/cores/
+               systemctl start replay.service
+
+             (Ou via SSH/SCP a partir do seu computador:
+               scp cores/shlauncher_libretro.* root@replay.local:/opt/replay/cores/)
+
+          2. Scripts / ROMs (/media/sd/roms/shlauncher/ - cartão SD / storage):
+             Copie a pasta `roms/shlauncher/` para a raiz de storage do cartão SD
+             (`/media/sd/roms/shlauncher/` no sistema, ou `roms/shlauncher/` ao abrir
+             a partição de dados do cartão SD).
+
+             Se o arquivo `.sh` perder permissão de execução ao copiar para FAT32/exFAT,
+             o core ainda consegue executá-lo automaticamente via `/bin/sh`.
+          EOF
+
+          ZIP_NAME="shlauncher-replayos-${GITHUB_REF_NAME}.zip"
+          (cd dist && zip -r "../${ZIP_NAME}" .)
+          unzip -l "${ZIP_NAME}"
+
+      - name: Create or Update GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ZIP_NAME="shlauncher-replayos-${GITHUB_REF_NAME}.zip"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${ZIP_NAME}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "${ZIP_NAME}" \
+              --title "SH Launcher ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi

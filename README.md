@@ -1,47 +1,55 @@
-# SH Launcher (Libretro Core para RePlayOS)
+**English** | [Português (Brasil)](README.pt-BR.md)
 
-Core Libretro minimalista em C para Linux que executa arquivos `.sh` como ROMs, projetado para rodar aplicações nativas em **DRM/KMS** (como o `moonlight-qt`) no **RePlayOS (Raspberry Pi 5 / Debian ARM64)**.
+# SH Launcher (Libretro Core for RePlayOS)
 
-## Como funciona
+Minimalist C Libretro core for Linux that launches `.sh` files as ROMs, designed to run native **DRM/KMS** applications (such as `moonlight-qt`) on **RePlayOS (Raspberry Pi 5 / Debian ARM64)**.
 
-O RePlayOS mantém controle exclusivo da saída de vídeo (DRM/KMS), áudio e controles enquanto o serviço `replay.service` está ativo. Ao abrir uma ROM `.sh`, o core:
+## Screenshots
 
-1. Recebe o caminho completo do arquivo `.sh` via `retro_load_game`.
-2. Dispara uma *unit* transiente com `systemd-run --collect` (fora do *cgroup* do `replay.service`).
-3. Para o frontend (`systemctl stop replay.service`), executa o `.sh` com acesso exclusivo ao hardware e, ao encerrar, inicia novamente o frontend (`systemctl start replay.service`).
+| Systems Menu | SH Launcher |
+| --- | --- |
+| ![RePlayOS Systems](docs/images/replayos-systems.png) | ![SH Launcher](docs/images/replayos-sh-launcher.png) |
 
-## Compilação
+## How It Works
 
-### Opção 1: Diretamente no Raspberry Pi 5 (ARM64)
+RePlayOS holds exclusive control over video output (DRM/KMS), audio, and controllers while `replay.service` is running. When a `.sh` ROM is opened, the core:
+
+1. Receives the full path to the `.sh` file via `retro_load_game`.
+2. Spawns a transient unit using `systemd-run --collect` (outside the `replay.service` cgroup).
+3. Stops the frontend (`systemctl stop replay.service`), runs the `.sh` script with exclusive hardware access, and starts the frontend again (`systemctl start replay.service`) when the script exits.
+
+## Building
+
+### Option 1: Directly on Raspberry Pi 5 (ARM64)
 ```sh
 make
 ```
-Isso gera o arquivo `shlauncher_libretro.so`.
+This builds `shlauncher_libretro.so`.
 
-### Opção 2: A partir do macOS / Linux x86_64 usando Docker (Debian ARM64)
-Para garantir compatibilidade binária com a `glibc` do Debian no Raspberry Pi 5:
+### Option 2: From macOS / Linux x86_64 using Docker (Debian ARM64)
+To ensure binary compatibility with Debian's `glibc` on Raspberry Pi 5:
 ```sh
 docker run --rm --platform linux/arm64 -v "$PWD:/src" -w /src debian:bookworm-slim \
   sh -c "apt-get update && apt-get install -y --no-install-recommends build-essential && make"
 ```
 
-## Instalação no RePlayOS
+## Installing on RePlayOS
 
-1. Pare o serviço do RePlayOS via SSH:
+1. Stop the RePlayOS service via SSH:
    ```sh
    systemctl stop replay.service
    ```
-2. Copie os dois arquivos para `/opt/replay/cores/` (diretamente na pasta, sem subpastas):
+2. Copy both files directly into `/opt/replay/cores/` (no subdirectories):
    ```sh
    scp shlauncher_libretro.so shlauncher_libretro.cfg root@replay.local:/opt/replay/cores/
    ```
-3. Inicie o serviço novamente:
+3. Start the service again:
    ```sh
    systemctl start replay.service
    ```
-4. Coloque seus scripts `.sh` na pasta de ROMs criada pelo RePlayOS (`roms/shlauncher/`). Por exemplo, copie `examples/moonlight-qt.sh` como `roms/shlauncher/Moonlight.sh`.
+4. Place your `.sh` scripts in the ROMs folder created by RePlayOS (`roms/shlauncher/`). For example, copy `examples/moonlight-qt.sh` as `roms/shlauncher/Moonlight.sh`.
 
 ## Troubleshooting
 
-- Ative `System > Log level > Warn` (ou `Info`/`Debug`) no RePlayOS e consulte `/var/log/replay.log`.
-- Se o `moonlight-qt` não abrir por falta de permissão no `systemd-run`/`systemctl` (caso o `replay.service` não rode como `root`), configure `NOPASSWD` no `sudo` ou ajuste a unidade de serviço.
+- Enable `System > Log level > Warn` (or `Info`/`Debug`) in RePlayOS and check `/var/log/replay.log`.
+- If `moonlight-qt` fails to launch due to missing permissions for `systemd-run`/`systemctl` (in case `replay.service` does not run as `root`), configure `NOPASSWD` in `sudo` or adjust the systemd service unit.
